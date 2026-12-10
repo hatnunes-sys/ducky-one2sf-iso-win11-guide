@@ -23,3 +23,133 @@ Tested procedure and pre-flash safety checks for flashing the [Akkamir/ducky-rgb
 4. Install Python and `hidapi`:
    ```powershell
    pip install hidapi
+   ```
+5. Install Rust (`rustup`) and Microsoft C++ Build Tools, then install `nu-isp-cli` (v0.7.1, audited revision):
+   ```powershell
+   cargo install --git [https://github.com/elfmimi/nu-isp-rs](https://github.com/elfmimi/nu-isp-rs) --rev 9c763dd --locked nu-isp-cli
+   ```
+6. Compile your own `.bin` from the audited QMK commit above (`make ducky/one2sf/1967st/iso:hostrgb`).
+
+## Usage (`preflight.py`)
+
+Validate a compiled firmware binary (size, Cortex-M0 vectors, and absence of LDROM/CONFIG references):
+```powershell
+python preflight.py <firmware.bin>
+```
+
+Validate the binary and verify its SHA-256 hash:
+```powershell
+python preflight.py <firmware.bin> <expected_sha256>
+```
+
+Check the current USB mode of the keyboard (factory `0416:0123`, bootloader `0416:3F00`, or QMK `445B:07AE`):
+```powershell
+python preflight.py --usb
+```
+
+## Read-Only Checkpoints (P1 to P4)
+Do **not** flash until all four checkpoints pass.
+
+1. **P1 - Validate the firmware binary**
+   Checks binary size (must stay below the `0xF800` wear-leveling area), Cortex-M0 vectors, and absence of LDROM/CONFIG constants.
+   ```powershell
+   python preflight.py <your_firmware.bin> [expected_sha256]
+   ```
+   All lines must return `[ OK ]`.
+
+2. **P2 - Test bootloader mode**
+   Unplug USB, **hold `D`**, plug USB back in, then release `D`. Run:
+   ```powershell
+   python preflight.py --usb
+   ```
+   Must detect `0416:3F00` (or `0416:A316`).
+
+3. **P3 - Verify MCU ID and back up CONFIG**
+   ```powershell
+   nu-isp-cli info | Tee-Object -FilePath config_backup.txt
+   ```
+   `PDID` must be `00012315`. Save the `CONFIG` line (for example, `FFFFFF7D:000FFFFF`).
+
+4. **P4 - Verify recovery safety net**
+   While still in bootloader mode, open the official `Ducky_One2_SF_V1.12.exe` to confirm it detects the keyboard, then close it without flashing.
+
+## Flashing
+Ensure the official Ducky updater is closed, then run:
+```powershell
+nu-isp-cli flash <your_firmware.bin>
+```
+Wait until `SUCCESS! and launching...` appears. Do not unplug the cable during the process.
+
+### Post-Flash Verification
+1. Run `python preflight.py --usb` and confirm it shows `445B:07AE | One 2 SF ISO`.
+2. Test ISO-specific keys in Notepad (`<`, `\`, `Ç`, `º`).
+3. Re-enter bootloader (hold `D` on plug-in) and run `nu-isp-cli info` to confirm `CONFIG` is unchanged. Unplug and replug normally.
+
+## Controlling RGB via Command Line (Windows 11)
+
+Download both `ducky_rgb.py` and `font3x5.py` from [`Akkamir/ducky-rgb/tree/main/host`](https://github.com/Akkamir/ducky-rgb/tree/main/host) into the same folder.
+
+### 1. Check Connection & Current State
+```powershell
+python ducky_rgb.py ping    # Verify HID communication (protocol v3, 68 LEDs)
+python ducky_rgb.py info    # Show protocol version, LED count, and effect count
+python ducky_rgb.py state   # Read current effect, HSV values, and host mode status
+```
+
+### 2. Temporary Colors (Host / PC Mode)
+These commands override the keyboard LEDs immediately from Windows, without saving to flash memory.
+
+```powershell
+# Solid color across all keys (hex format)
+python ducky_rgb.py solid "#0078FF"
+
+# Color a single key or multiple keys
+python ducky_rgb.py key esc "#FF0000"
+python ducky_rgb.py keys wasd "#00FF00"
+python ducky_rgb.py keys "esc,enter,space" "#FFFFFF"
+
+# Horizontal gradient across the keyboard
+python ducky_rgb.py gradient "#FF0000" "#0000FF"
+
+# Turn all LEDs off
+python ducky_rgb.py off
+
+# Exit host mode and return to the keyboard's built-in firmware effects
+python ducky_rgb.py effects
+```
+
+### 3. Persistent Colors & Effects (Saved to Keyboard Flash)
+To keep your lighting after unplugging the keyboard or rebooting Windows, configure the base layer (`base`) and commit it with `save`.
+
+- `--effect`: `0` to `15` (`1` is static solid color)
+- `--hue`: `0` to `255` (color wheel: `0` red, `85` green, `170` blue)
+- `--sat`: `0` to `255` (`0` = pure white, `255` = full color)
+- `--val`: `0` to `255` (brightness)
+- `--speed`: `0` to `255` (animation speed for dynamic effects)
+
+```powershell
+# Example: Set static white at brightness 200 and save to flash
+python ducky_rgb.py base --effect 1 --hue 0 --sat 0 --val 200 --on
+python ducky_rgb.py effects
+python ducky_rgb.py save
+
+# Example: Paint custom per-key colors on top of the base layer and save
+python ducky_rgb.py paint wasd "#FF0000"
+python ducky_rgb.py save
+
+# Remove per-key custom colors
+python ducky_rgb.py unpaint wasd
+python ducky_rgb.py clear-overlay
+```
+
+Run `python ducky_rgb.py --help` (or `python ducky_rgb.py <command> --help`) for all available options.
+
+## Reverting to Factory Firmware
+1. Unplug USB, **hold `D`**, plug USB back in, then release `D`.
+2. Run the official `Ducky_One2_SF_V1.12.exe` and wait for completion.
+3. Verify `python preflight.py --usb` returns `0416:0123`.
+
+## Credits & Acknowledgments
+- **QMK firmware & host protocol:** [Akkamir/ducky-rgb](https://github.com/Akkamir/ducky-rgb) (GPL-2.0)
+- **Nuvoton ISP flasher:** [elfmimi/nu-isp-rs](https://github.com/elfmimi/nu-isp-rs)
+- **AI Assistance:** This guide, the pre-flash safety checklist, and `preflight.py` were developed with assistance from **Claude** and **Gemini**, and verified hands-on on real hardware under Windows 11.
