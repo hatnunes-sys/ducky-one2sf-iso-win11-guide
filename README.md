@@ -1,6 +1,6 @@
 # Ducky One 2 SF (DKON1967ST ISO) - Windows 11 QMK RGB Guide
 
-Tested procedure and pre-flash safety checks for flashing the [Akkamir/ducky-rgb](https://github.com/Akkamir/ducky-rgb) QMK firmware (`hostrgb`) and controlling RGB via Python on **Windows 11**.
+Tested procedure and pre-flash safety checks for building, flashing, and controlling RGB via Python on **Windows 11** using the [Akkamir/ducky-rgb](https://github.com/Akkamir/ducky-rgb) QMK firmware (`hostrgb`).
 
 > **WARNING / DISCLAIMER**
 > Flashing third-party firmware carries a risk of bricking your keyboard. Proceed entirely at your own risk.
@@ -13,7 +13,7 @@ Tested procedure and pre-flash safety checks for flashing the [Akkamir/ducky-rgb
 - **Keyboard:** Ducky One 2 SF RGB, `DKON1967ST` (ISO layout), factory firmware `DK-V1.12-220225`
 - **MCU:** Nuvoton `NUC123SD4AN0` (`PDID: 00012315`)
 - **OS:** Windows 11 (PowerShell 5.1) + Python (`hidapi`)
-- **Firmware source:** `Akkamir/qmk_firmware`, branch `ducky-sf-rgb-v2`, commit `4e45f65342ef623e65625dd26336be716a99225b`
+- **Firmware source:** [Akkamir/qmk_firmware](https://github.com/Akkamir/qmk_firmware), branch `ducky-sf-rgb-v2`, commit `4e45f65342ef623e65625dd26336be716a99225b`
 
 ## Prerequisites
 1. Have a **second keyboard or mouse** available (the Ducky will not type while in bootloader mode).
@@ -28,7 +28,21 @@ Tested procedure and pre-flash safety checks for flashing the [Akkamir/ducky-rgb
    ```powershell
    cargo install --git [https://github.com/elfmimi/nu-isp-rs](https://github.com/elfmimi/nu-isp-rs) --rev 9c763dd --locked nu-isp-cli
    ```
-6. Compile your own `.bin` from the audited QMK commit above (`make ducky/one2sf/1967st/iso:hostrgb`).
+
+## Building the Firmware (`.bin`) on Windows 11
+1. Download and install **QMK MSYS** from [msys.qmk.fm](https://msys.qmk.fm/).
+2. Open the **QMK MSYS** terminal and clone the audited commit with its submodules:
+   ```bash
+   git clone [https://github.com/Akkamir/qmk_firmware.git](https://github.com/Akkamir/qmk_firmware.git) -b ducky-sf-rgb-v2
+   cd qmk_firmware
+   git checkout 4e45f65342ef623e65625dd26336be716a99225b
+   git submodule update --init --recursive
+   ```
+3. Compile the ISO `hostrgb` firmware:
+   ```bash
+   make ducky/one2sf/1967st/iso:hostrgb
+   ```
+4. When finished, copy `ducky_one2sf_1967st_iso_hostrgb.bin` from the root of `qmk_firmware` into your working folder alongside `preflight.py`.
 
 ## Usage (`preflight.py`)
 
@@ -53,7 +67,7 @@ Do **not** flash until all four checkpoints pass.
 1. **P1 - Validate the firmware binary**
    Checks binary size (must stay below the `0xF800` wear-leveling area), Cortex-M0 vectors, and absence of LDROM/CONFIG constants.
    ```powershell
-   python preflight.py <your_firmware.bin> [expected_sha256]
+   python preflight.py ducky_one2sf_1967st_iso_hostrgb.bin [expected_sha256]
    ```
    All lines must return `[ OK ]`.
 
@@ -76,7 +90,7 @@ Do **not** flash until all four checkpoints pass.
 ## Flashing
 Ensure the official Ducky updater is closed, then run:
 ```powershell
-nu-isp-cli flash <your_firmware.bin>
+nu-isp-cli flash ducky_one2sf_1967st_iso_hostrgb.bin
 ```
 Wait until `SUCCESS! and launching...` appears. Do not unplug the cable during the process.
 
@@ -137,9 +151,10 @@ python ducky_rgb.py save
 python ducky_rgb.py paint wasd "#FF0000"
 python ducky_rgb.py save
 
-# Remove per-key custom colors
+# Remove per-key custom colors and save changes to flash
 python ducky_rgb.py unpaint wasd
 python ducky_rgb.py clear-overlay
+python ducky_rgb.py save
 ```
 
 Run `python ducky_rgb.py --help` (or `python ducky_rgb.py <command> --help`) for all available options.
