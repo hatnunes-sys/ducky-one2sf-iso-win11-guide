@@ -23,13 +23,13 @@ Install Python 3.10+ and `hidapi`:
    ```
 Install Rust (`rustup`) and Microsoft C++ Build Tools, then install `nu-isp-cli` (v0.7.1, tested revision):
 ```powershell
-   cargo install --git [https://github.com/elfmimi/nu-isp-rs](https://github.com/elfmimi/nu-isp-rs) --rev 9c763dd --locked nu-isp-cli
+   cargo install --git https://github.com/elfmimi/nu-isp-rs --rev 9c763dd --locked nu-isp-cli
    ```
 Building the Firmware (`.bin`) on Windows 11
 Download and install QMK MSYS from msys.qmk.fm.
 Open the QMK MSYS terminal and clone the tested commit with its submodules:
 ```bash
-   git clone [https://github.com/Akkamir/qmk_firmware.git](https://github.com/Akkamir/qmk_firmware.git) -b ducky-sf-rgb-v2
+   git clone https://github.com/Akkamir/qmk_firmware.git -b ducky-sf-rgb-v2
    cd qmk_firmware
    git checkout 4e45f65342ef623e65625dd26336be716a99225b
    git submodule update --init --recursive
