@@ -10,10 +10,11 @@ Tested procedure and pre-flash safety checks for building, flashing, and control
 > - `nu-isp-cli` does not validate flash size or read back after flashing. Always run the read-only checkpoints below first.
 
 ## Tested Environment
+- **Sample size:** Tested hands-on on **1 unit** (including full flash, RGB control, and revert to factory V1.12).
 - **Keyboard:** Ducky One 2 SF RGB, `DKON1967ST` (ISO layout), factory firmware `DK-V1.12-220225`
 - **MCU:** Nuvoton `NUC123SD4AN0` (`PDID: 00012315`)
 - **OS:** Windows 11 (PowerShell 5.1) + Python 3.10+ (`hidapi`)
-- **Firmware source:** [Akkamir/qmk_firmware](https://github.com/Akkamir/qmk_firmware), branch `ducky-sf-rgb-v2`, commit `4e45f65342ef623e65625dd26336be716a99225b`
+- **Firmware source:** [Akkamir/qmk_firmware](https://github.com/Akkamir/qmk_firmware), branch `ducky-sf-rgb-v2`, tested commit `4e45f65342ef623e65625dd26336be716a99225b`
 
 ## Prerequisites
 1. Have a **second keyboard or mouse** available (the Ducky will not type while in bootloader mode).
@@ -24,14 +25,14 @@ Tested procedure and pre-flash safety checks for building, flashing, and control
    ```powershell
    pip install hidapi
    ```
-5. Install Rust (`rustup`) and Microsoft C++ Build Tools, then install `nu-isp-cli` (v0.7.1, audited revision):
+5. Install Rust (`rustup`) and Microsoft C++ Build Tools, then install `nu-isp-cli` (v0.7.1, tested revision):
    ```powershell
    cargo install --git [https://github.com/elfmimi/nu-isp-rs](https://github.com/elfmimi/nu-isp-rs) --rev 9c763dd --locked nu-isp-cli
    ```
 
 ## Building the Firmware (`.bin`) on Windows 11
 1. Download and install **QMK MSYS** from [msys.qmk.fm](https://msys.qmk.fm/).
-2. Open the **QMK MSYS** terminal and clone the audited commit with its submodules:
+2. Open the **QMK MSYS** terminal and clone the tested commit with its submodules:
    ```bash
    git clone [https://github.com/Akkamir/qmk_firmware.git](https://github.com/Akkamir/qmk_firmware.git) -b ducky-sf-rgb-v2
    cd qmk_firmware
@@ -46,15 +47,16 @@ Tested procedure and pre-flash safety checks for building, flashing, and control
 
 ## Usage (`preflight.py`)
 
-Validate a compiled firmware binary (size, Cortex-M0 vectors, and absence of LDROM/CONFIG references):
+Validate a compiled firmware binary (size, core Cortex-M0 vectors, and 4-byte aligned scan for LDROM/CONFIG constants):
 ```powershell
 python preflight.py <firmware.bin>
 ```
 
-Validate the binary and verify its SHA-256 hash:
+Validate the binary and verify its SHA-256 hash against your own expected value:
 ```powershell
 python preflight.py <firmware.bin> <expected_sha256>
 ```
+*(Note: Because different QMK MSYS compiler versions can produce slightly different binary hashes, no universal reference `.bin` SHA-256 is published here. Use `expected_sha256` to verify integrity if you compiled the binary on another machine.)*
 
 Check the current USB mode of the keyboard (factory `0416:0123`, bootloader `0416:3F00`, or QMK `445B:07AE`):
 ```powershell
@@ -70,11 +72,11 @@ python preflight.py --expect-bootloader
 Do **not** flash until all four checkpoints pass.
 
 1. **P1 - Validate the firmware binary**
-   Checks binary size (must stay below `0xF800` / 62 KiB: 68 KB total Flash = 64 KB APROM + 4 KB LDROM, with the last 2 KB of APROM reserved for QMK wear-leveling), Cortex-M0 vectors, and absence of LDROM/CONFIG constants.
+   Checks binary size (must stay below `0xF800` / 62 KiB: 68 KB total Flash = 64 KB APROM + 4 KB LDROM, with the last 2 KB of APROM reserved for QMK wear-leveling), Cortex-M0 vectors (SP, Reset, NMI, HardFault), and a 4-byte aligned heuristic scan for LDROM/CONFIG base addresses.
    ```powershell
    python preflight.py ducky_one2sf_1967st_iso_hostrgb.bin [expected_sha256]
    ```
-   All lines must return `[ OK ]` (or `[INFO]` if no reference SHA-256 is provided).
+   All lines must return `[ OK ]` (or `[INFO]` if no reference SHA-256 is provided). If the LDROM/CONFIG check returns `[FAIL]`, **do not flash** until you inspect the `.map` file or disassembly to confirm it is not an unintended write to bootloader/config memory.
 
 2. **P2 - Test bootloader mode**
    Unplug USB, **hold `D`**, plug USB back in, then release `D`. Run:
@@ -101,7 +103,7 @@ Wait until `SUCCESS! and launching...` appears. Do not unplug the cable during t
 
 ### Post-Flash Verification
 1. Run `python preflight.py --usb` and confirm it shows `445B:07AE | One 2 SF ISO`.
-2. Test ISO-specific keys in Notepad (`<`, `\`, `Ç`, `º`).
+2. Test ISO-specific keys in Notepad (for example `<`, `\`, `Ç`, `º` on a Portuguese PT Windows layout, or the equivalent ISO keys for your OS layout).
 3. Re-enter bootloader (hold `D` on plug-in) and run `nu-isp-cli info` to confirm `CONFIG` is unchanged. Unplug and replug normally.
 
 ## Controlling RGB via Command Line (Windows 11)
@@ -164,7 +166,15 @@ python ducky_rgb.py save
 
 Run `python ducky_rgb.py --help` (or `python ducky_rgb.py <command> --help`) for all available options.
 
-## Reverting to Factory Firmware
+## Troubleshooting & Reverting to Factory Firmware
+
+### If flashing fails or the keyboard does not enumerate
+1. Unplug the keyboard completely.
+2. Connect directly to a rear motherboard USB port while **holding `D`**.
+3. Run `python preflight.py --expect-bootloader`. Because the Nuvoton ISP bootloader lives in protected LDROM, it should still enumerate as `0416:3F00` even if APROM is corrupted.
+4. Once in bootloader mode, either retry `nu-isp-cli flash` or run the official Ducky updater below to restore factory firmware.
+
+### Reverting to Factory Firmware
 1. Unplug USB, **hold `D`**, plug USB back in, then release `D`.
 2. Run the official `Ducky_One2_SF_V1.12.exe` and wait for completion.
 3. Verify `python preflight.py --usb` returns `0416:0123`.
