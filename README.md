@@ -12,7 +12,7 @@ Tested procedure and pre-flash safety checks for building, flashing, and control
 ## Tested Environment
 - **Keyboard:** Ducky One 2 SF RGB, `DKON1967ST` (ISO layout), factory firmware `DK-V1.12-220225`
 - **MCU:** Nuvoton `NUC123SD4AN0` (`PDID: 00012315`)
-- **OS:** Windows 11 (PowerShell 5.1) + Python (`hidapi`)
+- **OS:** Windows 11 (PowerShell 5.1) + Python 3.10+ (`hidapi`)
 - **Firmware source:** [Akkamir/qmk_firmware](https://github.com/Akkamir/qmk_firmware), branch `ducky-sf-rgb-v2`, commit `4e45f65342ef623e65625dd26336be716a99225b`
 
 ## Prerequisites
@@ -20,7 +20,7 @@ Tested procedure and pre-flash safety checks for building, flashing, and control
 2. Connect the keyboard **directly to a motherboard USB port** (avoid USB hubs).
 3. Download the official Ducky V1.12 recovery updater (`Ducky_One2_SF_V1.12.exe`) from Ducky's official website and verify its SHA-256:
    `b58cd7dd7ee87e3962b317627baa9c7416d448c2280df0ec70b5177700998ee5`
-4. Install Python and `hidapi`:
+4. Install **Python 3.10+** and `hidapi`:
    ```powershell
    pip install hidapi
    ```
@@ -61,22 +61,27 @@ Check the current USB mode of the keyboard (factory `0416:0123`, bootloader `041
 python preflight.py --usb
 ```
 
+Require bootloader mode (exits with code `0` only if `0416:3F00` or `0416:A316` is detected):
+```powershell
+python preflight.py --expect-bootloader
+```
+
 ## Read-Only Checkpoints (P1 to P4)
 Do **not** flash until all four checkpoints pass.
 
 1. **P1 - Validate the firmware binary**
-   Checks binary size (must stay below the `0xF800` wear-leveling area), Cortex-M0 vectors, and absence of LDROM/CONFIG constants.
+   Checks binary size (must stay below `0xF800` / 62 KiB: 68 KB total Flash = 64 KB APROM + 4 KB LDROM, with the last 2 KB of APROM reserved for QMK wear-leveling), Cortex-M0 vectors, and absence of LDROM/CONFIG constants.
    ```powershell
    python preflight.py ducky_one2sf_1967st_iso_hostrgb.bin [expected_sha256]
    ```
-   All lines must return `[ OK ]`.
+   All lines must return `[ OK ]` (or `[INFO]` if no reference SHA-256 is provided).
 
 2. **P2 - Test bootloader mode**
    Unplug USB, **hold `D`**, plug USB back in, then release `D`. Run:
    ```powershell
-   python preflight.py --usb
+   python preflight.py --expect-bootloader
    ```
-   Must detect `0416:3F00` (or `0416:A316`).
+   Must detect `0416:3F00` (or `0416:A316`) and exit with code `0`.
 
 3. **P3 - Verify MCU ID and back up CONFIG**
    ```powershell
